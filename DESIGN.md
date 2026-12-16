@@ -127,10 +127,19 @@ union of the solvent accessible balls `B(a_i, r_i + p)`.
   the coarea-formula area of `{dist(x, F) ≥ p}`; 1UBQ at `H = 0.1` gives
   9185.29 / 4027.72 against the analytic 9185.39 / 4027.77, and 4HHB at
   `H = 0.15` gives 70214.5 / 26754.2 against 70206.6 / 26760.7.
-- **Other programs.** NanoShaper (analytic SES mode), MSMS, the published
-  values of the `sesa` program, EDTSurf and ESES. The bioconda MSMS build
-  for macOS is a ppc/i386 binary and does not run on Apple silicon;
-  NanoShaper needs CGAL and Boost. Not compared yet.
+- **NanoShaper** (analytic SES, ray casting on a grid; built locally, see
+  `AGENTS.md`), same `.xyzr` input, p = 1.4. NanoShaper's mesh area rises
+  towards zsurf's as the grid is refined (Richardson extrapolation from
+  scales 8 and 16 lands within 0.1 Å² of zsurf):
+
+  | input | zsurf area / volume | NanoShaper scale 4 | scale 8 | scale 16 |
+  |---|---|---|---|---|
+  | 1crn (327 atoms) | 2372.14 / 5144.10 | 2368.01 / 5144.30 | 2370.98 / 5144.08 | 2371.80 / 5144.12 |
+  | barstar (1426 atoms) | 4300.06 / 11839.45 | 4290.07 / 11839.98 | 4296.66 / 11839.97 | 4298.88 / 11840.16 |
+
+- **Other programs not compared.** The bioconda MSMS build for macOS is a
+  ppc/i386 binary and does not run on Apple silicon (its linux-64 build
+  would need a container). EDTSurf and ESES are grid methods.
 - **Lean (`proofs/`).** In order:
   1. specification of `F`, `X` and the SES; `B(a_i, r_i) ⊆ X ⊆ ⋃ B(a_i, r_i + p)`
      (done);
