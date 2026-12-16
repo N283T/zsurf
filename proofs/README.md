@@ -1,0 +1,45 @@
+# zsurf proofs
+
+Lean 4 (v4.36.0) with Mathlib: the specification of the solvent excluded
+region and machine-checked facts the Zig code relies on.
+
+## Specification
+
+`ZsurfProofs/Spec.lean`, for atom centres `a i`, radii `r i` and probe
+radius `p` in any metric space:
+
+```lean
+def free (a : ι → E) (r : ι → ℝ) (p : ℝ) : Set E :=
+  {c | ∀ i, r i + p ≤ dist c (a i)}
+
+def excluded (a : ι → E) (r : ι → ℝ) (p : ℝ) : Set E :=
+  {x | ∀ c ∈ free a r p, p ≤ dist x c}
+```
+
+The solvent excluded surface is the boundary of `excluded a r p`.
+
+## Theorems
+
+| Theorem | Statement |
+|---|---|
+| `atom_subset_excluded` | `dist x (a i) ≤ r i → x ∈ excluded a r p` |
+| `excluded_subset_sas` | `0 < p → x ∈ excluded a r p → ∃ i, dist x (a i) < r i + p` |
+
+The plan for the next theorems is in [`../DESIGN.md`](../DESIGN.md)
+(Validation).
+
+Nothing here uses `sorry`, extra axioms or `native_decide`. `lake build`
+prints the axioms of every headline theorem (`ZsurfProofs/Audit.lean`) and
+fails if any is outside `propext`, `Classical.choice`, `Quot.sound`.
+
+## Building
+
+```bash
+cd proofs
+lake build
+```
+
+Do not let Lake build Mathlib from source. Populate `.lake/packages` with
+prebuilt oleans from a project on the same Mathlib (an APFS clone is
+instant): `cp -c -R ../../zpocket/proofs/.lake/packages .lake/packages`, or
+`lake exe cache get`.

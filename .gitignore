@@ -1,0 +1,10 @@
+/.zig-cache/
+/zig-out/
+/zig-pkg/
+.DS_Store
+
+# Agent worktrees
+.claude/worktrees/
+
+# Lean build output and Mathlib packages
+/proofs/.lake/

@@ -1,0 +1,12 @@
+.{
+    .name = .zsurf,
+    .version = "0.0.1",
+    .fingerprint = 0xe72875a363ff19b2,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        // Path dependency while ztopo is private and untagged; switch to a
+        // tagged git URL once it is published.
+        .ztopo = .{ .path = "../ztopo" },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "README.md", "CHANGELOG.md", "DESIGN.md", "LICENSE" },
+}

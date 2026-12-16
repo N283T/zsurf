@@ -1,0 +1,27 @@
+import ZsurfProofs.Basic
+
+/-!
+# Axiom audit
+
+Building this file prints the axioms each headline theorem depends on and
+fails if any of them is not one of Lean's standard three (`propext`,
+`Classical.choice`, `Quot.sound`): no `sorryAx`, no axiom introduced by
+`native_decide`, no project axioms. A theorem may use fewer than three.
+-/
+
+open Lean Elab Command in
+/-- `#audit thm` runs `#print axioms thm` and then raises an error, which
+fails `lake build`, if `thm` depends on an axiom other than `propext`,
+`Classical.choice` and `Quot.sound`. -/
+elab "#audit " id:ident : command => do
+  elabCommand (← `(#print axioms $id))
+  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
+  let axs ← collectAxioms name
+  let bad := axs.filter fun a => !([``propext, ``Classical.choice, ``Quot.sound].contains a)
+  unless bad.isEmpty do
+    throwErrorAt id "'{name}' depends on axioms outside Lean's standard three: {bad.toList}"
+
+open ZsurfProofs
+
+#audit atom_subset_excluded
+#audit excluded_subset_sas
