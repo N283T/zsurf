@@ -59,10 +59,17 @@ union of the solvent accessible balls `B(a_i, r_i + p)`.
      Directions with `p cos ψ ≤ ρ` keep `t* = p` (proven in
      `proofs/ZsurfProofs/Torus.lean`), so only the strip
      `|ψ| < acos(ρ / p)` is integrated;
-   - **vertex:** with `W = ⋃ B(v + p w, p)` over the cone of directions,
-     `y ∈ W ⇔ |y − v|² < 2 p ⟪w, y − v⟫` for some `w` of the cone. The patch
-     is clean if no other vertex, no exposed arc (adaptive Lipschitz
-     interval test) and no exposed sphere part meets `W`.
+   - **vertex:** the cap `v + p w` (`w` in the cone of the three contact
+     directions) is untrimmed when it stays inside the tetrahedron of `v`
+     and the three atom centres, i.e. `p max_w ⟪w, −n⟫ ≤ h` with `n` the
+     unit normal of the centres' plane towards `v` at height `h`
+     (`capInTetra`; proven in `proofs/ZsurfProofs/Reentrant.lean`).
+
+   Both certificates come from one identity: for `x` a convex combination
+   of the touched centres and the probe centre `c`,
+   `Σ λ_k (|y − a_k|² − R_k²) + γ |y − c|² = |y − x|² − |c − x|²`, which is
+   `≥ 0` for every admissible `y`, so no admissible centre is nearer to `x`
+   than `c`, whatever the other atoms.
 
    A trimmed patch is integrated on a grid in parameter space (`--cell`)
    refined where `t_u − p` changes sign (`t_u` is `t*` evaluated up to
@@ -70,8 +77,8 @@ union of the solvent accessible balls `B(a_i, r_i + p)`.
    is non-negative. `t*` comes from closed-form bounds
    `t ≤ |q − o|² / (2 ⟪w, q − o⟫)` over the nearby vertices (and the
    opposite point of a spindle circle), confirmed by one exact distance
-   evaluation, with bisection as fallback. When the competitors of a vertex
-   patch are only vertices, the bound is exact and needs no confirmation.
+   evaluation, with bisection as fallback (the bound and the monotonicity
+   of the depth are proven in `proofs/ZsurfProofs/Ray.lean`).
 6. **Per-atom area.** Convex area to its atom; toroidal and reentrant
    area to the nearest of the contact atoms, split in closed form where the
    patch is not trimmed.
@@ -152,14 +159,17 @@ union of the solvent accessible balls `B(a_i, r_i + p)`.
      in the Zig parametrisation the triangle is `p cos ψ ≤ ρ` within the
      wedge, checked by a unit test in `src/ses.zig` (done,
      `ZsurfProofs/Torus.lean`);
-  4. the probe position formula used in the Zig code (two radical planes and
+  4. the reentrant certificate: the same with the tetrahedron of three atom
+     centres and the probe centre (done, `ZsurfProofs/Reentrant.lean`);
+     `capInTetra` is checked against the tetrahedron by a unit test;
+  5. the probe position formula used in the Zig code (two radical planes and
      a sphere) gives exactly the points at distance `r_i + p` from three
      centres;
-  5. patch classification: every point of the SES lies on a convex,
+  6. patch classification: every point of the SES lies on a convex,
      toroidal or reentrant patch as constructed in step 3 of the pipeline;
-  6. closed-form patch areas used in the code (Gauss–Bonnet for spherical
+  7. closed-form patch areas used in the code (Gauss–Bonnet for spherical
      polygons, the torus patch area);
-  7. each pruning or acceleration (for example a cell list for probe–probe
+  8. each pruning or acceleration (for example a cell list for probe–probe
      overlaps) returns what the brute-force scan returns, floating point
      included, in the style of `zproof` and `zpocket/proofs`.
   Small exact-rational cases are checked against the Zig output with

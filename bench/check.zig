@@ -89,8 +89,8 @@ pub fn main(init: std.process.Init) !void {
         worst_vol = @max(worst_vol, rv);
         worst_grid = @max(worst_grid, rg);
         std.debug.print(
-            "case {d:3} n={d:2} p={d:.2} area {d:.4} trim {d:.4} ({e:.1}) vol {d:.4} trim {d:.4} ({e:.1}) grid {d:.4} ({e:.1}) arcs {d}/{d} verts {d}/{d} spindle {d} naive {e:.1} fail {any}\n",
-            .{ case, n, probe, a.area, b.area, ra, a.volume, b.volume, rv, vol, rg, a.counts.trimmed_arcs, a.counts.arcs, a.counts.trimmed_vertices, a.counts.vertices, a.counts.spindle_arcs, rn, a.counts.fail },
+            "case {d:3} n={d:2} p={d:.2} area {d:.4} trim {d:.4} ({e:.1}) vol {d:.4} trim {d:.4} ({e:.1}) grid {d:.4} ({e:.1}) arcs {d}/{d} verts {d}/{d} spindle {d} naive {e:.1}\n",
+            .{ case, n, probe, a.area, b.area, ra, a.volume, b.volume, rv, vol, rg, a.counts.trimmed_arcs, a.counts.arcs, a.counts.trimmed_vertices, a.counts.vertices, a.counts.spindle_arcs, rn },
         );
     }
     std.debug.print("worst relative: area vs trim {e:.2}, volume vs trim {e:.2}, volume vs grid {e:.2}, naive vs trimmed area {e:.2}\n", .{ worst_area, worst_vol, worst_grid, worst_naive });

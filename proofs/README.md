@@ -29,6 +29,9 @@ The solvent excluded surface is the boundary of `excluded a r p`.
 | `dist_le_of_mem_triangle` | `x = α • a + β • b + γ • c` (convex), `dist c a ≤ dist y a`, `dist c b ≤ dist y b` `→ dist x c ≤ dist x y` |
 | `torus_point_nearest` | `c` on the SAS spheres of `i` and `j`, `x` in the triangle `(a i, a j, c)` `→ ∀ y ∈ free a r p, dist x c ≤ dist x y` |
 | `torus_point_excluded` | the same with `dist x c = p` `→ x ∈ excluded a r p` |
+| `dist_le_of_mem_tetra` | the same with three centres: `x` in the tetrahedron `(a, b, d, v)` `→ dist x v ≤ dist x y` |
+| `reentrant_point_nearest` | `v` on the SAS spheres of `i`, `j`, `k`, `x` in the tetrahedron `(a i, a j, a k, v)` `→ ∀ y ∈ free a r p, dist x v ≤ dist x y` |
+| `reentrant_point_excluded` | the same with `dist x v = p` `→ x ∈ excluded a r p` |
 | `tstar_le_of_mem` | `‖w‖ = 1 → 0 < ⟪w, q - o⟫ → ‖q - o‖ ^ 2 / (2 * ⟪w, q - o⟫) < t → dist (o + t • w) q < t` |
 
 The plan for the next theorems is in [`../DESIGN.md`](../DESIGN.md)
