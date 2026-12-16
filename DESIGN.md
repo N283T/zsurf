@@ -151,7 +151,7 @@ union of the solvent accessible balls `B(a_i, r_i + p)`.
   1. specification of `F`, `X` and the SES; `B(a_i, r_i) ⊆ X ⊆ ⋃ B(a_i, r_i + p)`
      (done);
   2. rays: `B(o + t w, t)` grows with `t`; `q ∈ B(o + t w, t)` iff
-     `|q − o|² < 2 t ⟪w, q − o⟫` (the `W` test); the closed-form `t*` bound
+     `|q − o|² < 2 t ⟪w, q − o⟫`; the closed-form `t*` bound
      (done, `ZsurfProofs/Ray.lean`);
   3. the torus certificate: a point `x` of the triangle `(a_i, a_j, c)`,
      `c` on both SAS spheres, has no admissible probe centre nearer than `c`
