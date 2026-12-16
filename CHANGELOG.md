@@ -4,6 +4,19 @@
 
 ### Added
 
+- SES area and volume: skeleton of the free region (SAS circles, exposed
+  arcs, probe vertices), exact distance to the free region, closed-form
+  convex, toroidal and reentrant patches, certificates for untrimmed tori
+  (spindle strip only) and reentrant patches (`W` test), adaptive quadrature
+  of trimmed patches over the exact `t*`.
+- Per-atom SES area (`--per-atom`).
+- Mesh output (`--mesh`, PLY or OBJ) by marching tetrahedra over the exact
+  field, vertices projected onto the surface.
+- CLI options `--cell`, `--force-trim`, `--naive`, `--reference-grid`.
+- `zig build check`: random-cluster comparison against forced trimming and a
+  grid volume.
+- Lean: probe balls along a ray grow with depth, the membership test
+  `|q − o|² < 2 t ⟪w, q − o⟫`, and the closed-form `t*` bound.
 - Project scaffold: Zig 0.17 build that imports `ztopo`, minimal CLI with
   `--help` and `--version`.
 - `proofs/`: Lean 4 project with the specification of the solvent excluded

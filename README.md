@@ -3,16 +3,29 @@
 Solvent excluded surfaces (SES) of biomolecular structures, written in Zig.
 Part of the [ZBioKit](https://github.com/N283T) family.
 
-> Status: scaffold. Only `--help` and `--version` work so far.
+> Status: early. Area, volume (total and per atom) and mesh output work;
+> not yet compared against other SES programs.
 
-## Planned scope
+## What it computes
 
-- Analytic SES built from the dual complex of the solvent accessible balls,
-  taken from [ztopo](https://github.com/N283T/ztopo): convex, toroidal and
-  reentrant patches, with probe–probe self-intersections trimmed
-- SES area and enclosed volume, in total and per atom
-- Triangle mesh of the analytic surface (PLY, OBJ, glTF)
-- Later: curvature, surface properties for pockets and interfaces
+- SES area and enclosed volume, with the convex, toroidal and reentrant
+  parts, built from the skeleton of the probe-centre free region over
+  [ztopo](https://github.com/N283T/ztopo)'s exact SAS measures. Untrimmed
+  patches are in closed form; patches cut by probe–probe overlaps or spindle
+  tori are found by certificates and integrated over the exact distance
+  field.
+- Per-atom SES area (`--per-atom FILE`, TSV).
+- A closed triangle mesh with vertices on the exact surface (`--mesh FILE`,
+  `.ply` or `.obj`).
+
+```bash
+zsurf 1ubq.cif                       # TSV row: areas, volumes, counts, time
+zsurf -p 1.4 --per-atom atoms.tsv --mesh ses.ply 1ubq.cif
+zsurf --help
+```
+
+1UBQ (602 heavy atoms, p = 1.4 Å): area 4027.77 Å², volume 9185.39 Å³ in
+about 0.25 s; 4HHB (4558 atoms): 26760.7 Å², 70206.6 Å³ in about 3.6 s.
 
 See [DESIGN.md](DESIGN.md) for the plan and open decisions, and
 [proofs/](proofs/) for the Lean 4 specification and theorems.
@@ -25,6 +38,7 @@ Requires Zig 0.17 and a checkout of `ztopo` next to this repository
 ```bash
 zig build              # build zig-out/bin/zsurf
 zig build test         # run unit tests
+zig build check -- 30 12 0.06   # random clusters vs forced trimming and a grid
 zig build run -- --help
 ```
 

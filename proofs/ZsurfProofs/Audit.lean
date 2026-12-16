@@ -1,4 +1,5 @@
 import ZsurfProofs.Basic
+import ZsurfProofs.Ray
 
 /-!
 # Axiom audit
@@ -25,3 +26,6 @@ open ZsurfProofs
 
 #audit atom_subset_excluded
 #audit excluded_subset_sas
+#audit ball_along_ray_mono
+#audit mem_ball_along_ray_iff
+#audit tstar_le_of_mem

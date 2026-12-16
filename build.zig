@@ -42,6 +42,22 @@ pub fn build(b: *std.Build) void {
     run_cmd.addPassthruArgs();
     run_step.dependOn(&run_cmd.step);
 
+    // Randomised validation against forced trimming and a grid volume;
+    // always optimized unless -Doptimize says otherwise.
+    const check_exe = b.addExecutable(.{
+        .name = "zsurf-check",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("bench/check.zig"),
+            .target = target,
+            .optimize = if (optimize == .debug) .fast else optimize,
+            .imports = &.{.{ .name = "zsurf", .module = mod }},
+        }),
+    });
+    const check_step = b.step("check", "Randomised validation of the SES measures (args after --)");
+    const check_cmd = b.addRunArtifact(check_exe);
+    check_cmd.addPassthruArgs();
+    check_step.dependOn(&check_cmd.step);
+
     const tests = b.addTest(.{ .root_module = mod });
     const exe_tests = b.addTest(.{ .root_module = exe.root_module });
     const test_step = b.step("test", "Run unit tests");
