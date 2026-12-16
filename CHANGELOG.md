@@ -20,6 +20,13 @@
 - Lean: the torus certificate (a point of the triangle of the two atom
   centres and the probe centre has that probe centre as a nearest
   admissible one), with a Zig test tying it to `p cos ψ ≤ ρ`.
+
+### Changed
+
+- Reentrant patches use the proven tetrahedron certificate (`capInTetra`)
+  instead of the `W` scan; trimmed reentrant patches always confirm `t*`
+  with the exact field. Same results, slightly more patches integrated,
+  faster overall (1UBQ 0.19 s, 4HHB 2.4 s).
 - Project scaffold: Zig 0.17 build that imports `ztopo`, minimal CLI with
   `--help` and `--version`.
 - `proofs/`: Lean 4 project with the specification of the solvent excluded

@@ -1,6 +1,7 @@
 import ZsurfProofs.Basic
 import ZsurfProofs.Ray
 import ZsurfProofs.Torus
+import ZsurfProofs.Reentrant
 
 /-!
 # Axiom audit
@@ -33,3 +34,6 @@ open ZsurfProofs
 #audit dist_le_of_mem_triangle
 #audit torus_point_nearest
 #audit torus_point_excluded
+#audit dist_le_of_mem_tetra
+#audit reentrant_point_nearest
+#audit reentrant_point_excluded

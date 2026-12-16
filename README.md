@@ -11,9 +11,9 @@ Part of the [ZBioKit](https://github.com/N283T) family.
 - SES area and enclosed volume, with the convex, toroidal and reentrant
   parts, built from the skeleton of the probe-centre free region over
   [ztopo](https://github.com/N283T/ztopo)'s exact SAS measures. Untrimmed
-  patches are in closed form; patches cut by probe–probe overlaps or spindle
-  tori are found by certificates and integrated over the exact distance
-  field.
+  patches are in closed form; patches that probe–probe overlaps or spindle
+  tori may cut are found by certificates proven in Lean and integrated over
+  the exact distance field.
 - Per-atom SES area (`--per-atom FILE`, TSV).
 - A closed triangle mesh with vertices on the exact surface (`--mesh FILE`,
   `.ply` or `.obj`).
@@ -25,7 +25,7 @@ zsurf --help
 ```
 
 1UBQ (602 heavy atoms, p = 1.4 Å): area 4027.77 Å², volume 9185.39 Å³ in
-about 0.25 s; 4HHB (4558 atoms): 26760.7 Å², 70206.6 Å³ in about 3.6 s.
+about 0.2 s; 4HHB (4558 atoms): 26760.7 Å², 70206.6 Å³ in about 2.4 s.
 
 See [DESIGN.md](DESIGN.md) for the plan and open decisions, and
 [proofs/](proofs/) for the Lean 4 specification and theorems.

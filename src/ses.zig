@@ -24,9 +24,13 @@
 //! and `volume(X) = volume(U) - shell volume`. On sphere patches `t* = p`
 //! always (the ray stays inside ball i). On arcs and vertices `t* = p` too
 //! unless another feature comes close; then the patch is "trimmed" (probe
-//! overlaps, spindle tori). A conservative certificate decides which arcs and
-//! vertices can be trimmed: the others use closed forms, the trimmed ones are
-//! integrated numerically with the exact `t*` from `field.Field`.
+//! overlaps, spindle tori). A certificate proven in `proofs/` decides which
+//! arcs and vertices cannot be trimmed: a point of the torus wedge in the
+//! triangle of the two atom centres and the probe centre, or of the reentrant
+//! cap in the tetrahedron of the three atom centres and the probe centre, has
+//! that probe centre as a nearest point of F. Those patches use closed forms;
+//! the others are integrated numerically with the exact `t*` from
+//! `field.Field`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -67,8 +71,6 @@ pub const Counts = struct {
     trimmed_arcs: u32 = 0,
     trimmed_vertices: u32 = 0,
     spindle_arcs: u32 = 0,
-    /// Which certificate test failed first (diagnostics).
-    fail: [6]u32 = @splat(0),
 };
 
 pub const Result = struct {
@@ -178,19 +180,6 @@ const Torus = struct {
     }
 };
 
-/// Exact distance from P to an arc.
-fn arcDist(sk: *const Skeleton, arc: Arc, P: Vec3) f64 {
-    const c = sk.circles[arc.circle];
-    const w = geom.sub(P, c.o);
-    const z = geom.dot(w, c.e);
-    const wu = geom.dot(w, c.u);
-    const wv = geom.dot(w, c.v);
-    const rp = @sqrt(wu * wu + wv * wv);
-    if (rp <= 1e-12 * sk.scale) return @sqrt(z * z + c.rho * c.rho);
-    if (arc.contains(std.math.atan2(wv, wu))) return @sqrt(z * z + (rp - c.rho) * (rp - c.rho));
-    return @min(geom.dist(P, c.point(arc.t0)), geom.dist(P, c.point(arc.t1)));
-}
-
 fn angle(x: Vec3, y: Vec3) f64 {
     return std.math.atan2(geom.norm(geom.cross(x, y)), geom.dot(x, y));
 }
@@ -218,18 +207,6 @@ fn angDistToTriangle(u: Vec3, t: [3]Vec3) f64 {
         s * geom.dot(u, geom.cross(t[1], t[2])) >= 0.0 and
         s * geom.dot(u, geom.cross(t[2], t[0])) >= 0.0) return 0.0;
     return @min(angDistToArc(u, t[0], t[1]), @min(angDistToArc(u, t[1], t[2]), angDistToArc(u, t[2], t[0])));
-}
-
-/// Distance from P to the cone sector {v + t w : 0 <= t <= p, w in tri}.
-fn coneDist(v: Vec3, tri: [3]Vec3, p: f64, P: Vec3) f64 {
-    const q = geom.sub(P, v);
-    const D = geom.norm(q);
-    if (D == 0.0) return 0.0;
-    const alpha = angDistToTriangle(geom.scale(q, 1.0 / D), tri);
-    const ca = @cos(alpha);
-    if (ca <= 0.0) return D;
-    if (D * ca <= p) return D * @sin(alpha);
-    return @sqrt(@max(0.0, D * D + p * p - 2.0 * p * D * ca));
 }
 
 /// V(t, psi) = integral_0^t s |rho - s cos psi| ds
@@ -266,14 +243,6 @@ const Ctx = struct {
     local: std.ArrayList(Vec3) = .empty,
     /// Features near the patch being integrated, for the field.
     near: Field.Local = .{},
-    /// Whether points of F other than `local` (and the opposite point) may
-    /// bound t*; if not, the closed-form bound is exact.
-    confirm: bool = true,
-
-    fn failed(self: *Ctx, k: usize) bool {
-        self.res.counts.fail[k] += 1;
-        return false;
-    }
 
     fn tol(self: *const Ctx) f64 {
         return 1e-9 * self.sk.scale;
@@ -307,7 +276,6 @@ const Ctx = struct {
             const s = geom.dot(w, d);
             if (s > 0.0) t = @min(t, geom.norm2(d) / (2.0 * s));
         }
-        if (!self.confirm) return t;
         if (self.fld.distanceIn(geom.axpy(o, t, w), t, &self.near) >= t - tl) return t;
         var lo: f64 = 0.0;
         var hi: f64 = t;
@@ -374,7 +342,6 @@ const Ctx = struct {
         self.res.counts.trimmed_arcs += 1;
         try self.gatherLocal(c.o, c.rho + 2.0 * p);
         try self.fld.gather(self.allocator, c.o, c.rho + 2.0 * p, 2.0 * p, &self.near);
-        self.confirm = true;
 
         // Directions with p cos(psi) <= rho never cross the axis, and there
         // nothing of F is nearer than the circle (two-ball argument), so
@@ -521,7 +488,7 @@ const Ctx = struct {
         const vx = sk.vertices[vi];
         var tri: [3]Vec3 = undefined;
         for (vx.balls, 0..) |b, k| tri[k] = geom.normalize(geom.sub(sk.centers[b], vx.pos));
-        const clean = self.options.naive or (!self.options.force_trim and try self.vertexClean(vi, tri));
+        const clean = self.options.naive or (!self.options.force_trim and capInTetra(sk, vi, tri));
         if (!clean) self.res.counts.trimmed_vertices += 1;
         const omega = geom.solidAngle(tri[0], tri[1], tri[2]);
         if (clean) {
@@ -536,11 +503,9 @@ const Ctx = struct {
         var max_ang: f64 = 0.0;
         for (0..3) |k| max_ang = @max(max_ang, angle(tri[k], tri[(k + 1) % 3]));
         const n: usize = @max(1, @as(usize, @intFromFloat(@ceil(p * max_ang / self.options.cell))));
-        // Competitors: the vertices in W in closed form; arcs or spheres in W
-        // need the field.
-        self.local.clearRetainingCapacity();
-        self.confirm = try self.vertexCompetitors(vi, tri);
-        if (self.confirm) try self.fld.gather(self.allocator, vx.pos, 2.0 * p, 2.0 * p, &self.near);
+        // Nearby vertices give closed-form bounds on t*; the field confirms.
+        try self.gatherLocal(vx.pos, 2.0 * p);
+        try self.fld.gather(self.allocator, vx.pos, 2.0 * p, 2.0 * p, &self.near);
         const cnt = (n + 1) * (n + 2) / 2;
         const dirs = try self.allocator.alloc(Vec3, cnt);
         defer self.allocator.free(dirs);
@@ -632,104 +597,30 @@ const Ctx = struct {
         const cen = geom.normalize(geom.add(geom.add(t[0], t[1]), t[2]));
         self.res.atom_area[self.nearestAtom(geom.axpy(v, p, cen), &balls)] += geom.solidAngle(t[0], t[1], t[2]) * p * p;
     }
-
-    fn vertexClean(self: *Ctx, vi: u32, tri: [3]Vec3) Allocator.Error!bool {
-        return (try self.scanW(vi, tri, false)) == .clean;
-    }
-
-    /// Fill `self.local` with the vertices in W; returns whether an arc or
-    /// sphere patch may lie in W as well.
-    fn vertexCompetitors(self: *Ctx, vi: u32, tri: [3]Vec3) Allocator.Error!bool {
-        return (try self.scanW(vi, tri, true)) == .other;
-    }
-
-    const Scan = enum { clean, vertices, other };
-
-    fn scanW(self: *Ctx, vi: u32, tri: [3]Vec3, collect: bool) Allocator.Error!Scan {
-        const sk = self.sk;
-        const fld = self.fld;
-        const p = sk.probe;
-        const vx = sk.vertices[vi];
-        const v = vx.pos;
-        var result: Scan = .clean;
-
-        self.scratch.clearRetainingCapacity();
-        try fld.vertices.collect(self.allocator, v, 2.0 * p, &self.scratch);
-        for (self.scratch.items) |y| {
-            if (y == vi) continue;
-            if (inW(v, tri, p, sk.vertices[y].pos, 0.0)) {
-                if (!collect) {
-                    _ = self.failed(3);
-                    return .vertices;
-                }
-                result = .vertices;
-                try self.local.append(self.allocator, sk.vertices[y].pos);
-            }
-        }
-
-        self.scratch.clearRetainingCapacity();
-        try fld.circles.collect(self.allocator, v, 2.0 * p + fld.max_rho, &self.scratch);
-        for (self.scratch.items) |ci| {
-            const c2 = sk.circles[ci];
-            for (sk.arcs[c2.arc_start .. c2.arc_start + c2.arc_len]) |a2| {
-                if (a2.v0 == vi or a2.v1 == vi) continue;
-                if (arcDist(sk, a2, v) >= 2.0 * p) continue;
-                if (arcMeetsW(v, tri, p, c2, a2.t0, a2.t1, 0)) {
-                    if (!collect) _ = self.failed(5);
-                    return .other;
-                }
-            }
-        }
-
-        self.scratch.clearRetainingCapacity();
-        try fld.atoms.collect(self.allocator, v, 2.0 * p + sk.max_big, &self.scratch);
-        for (self.scratch.items) |l| {
-            if (l == vx.balls[0] or l == vx.balls[1] or l == vx.balls[2] or sk.nested[l]) continue;
-            if (self.exposed[l] == 0.0) continue;
-            const al = sk.centers[l];
-            const D = geom.dist(v, al);
-            if (D >= 2.0 * p + sk.big[l]) continue;
-            const alpha = angDistToTriangle(geom.scale(geom.sub(al, v), 1.0 / D), tri);
-            // Patch point nearest a_l and its distance.
-            const ca = @cos(alpha);
-            const zd = @sqrt(@max(0.0, D * D + p * p - 2.0 * p * D * ca));
-            if (zd >= sk.big[l] + p) continue;
-            const z = geom.axpy(v, p, nearestConeDir(geom.scale(geom.sub(al, v), 1.0 / D), tri));
-            const dz = geom.dist(z, al);
-            if (dz == 0.0 or sk.isFree(geom.axpy(al, sk.big[l] / dz, geom.sub(z, al)), l, &.{l})) {
-                if (!collect) _ = self.failed(4);
-                return .other;
-            }
-        }
-        return result;
-    }
 };
 
-/// phi(q) = max_w (q - v).w - |q - v|^2 / (2p) over the cone directions w;
-/// q is in W exactly when phi(q) > 0.
-fn phiW(v: Vec3, tri: [3]Vec3, p: f64, q: Vec3) f64 {
-    const d = geom.sub(q, v);
-    const D = geom.norm(d);
-    if (D == 0.0) return 0.0;
-    const alpha = angDistToTriangle(geom.scale(d, 1.0 / D), tri);
-    return D * @cos(alpha) - D * D / (2.0 * p);
-}
-
-/// Whether some point of the circle arc [ta, tb] may lie in W. Sound: the
-/// gradient of phi is w* - (q - v) / p, of length at most 1 + |q - v| / p,
-/// so over an arc piece of half-length L around q_mid, phi is at most
-/// phi(q_mid) + (1 + (|q_mid - v| + L) / p) L. Pieces that cannot be
-/// decided are split; past the depth limit the answer is "may".
-fn arcMeetsW(v: Vec3, tri: [3]Vec3, p: f64, c: Circle, ta: f64, tb: f64, depth: u8) bool {
-    const tm = 0.5 * (ta + tb);
-    const q = c.point(tm);
-    const f = phiW(v, tri, p, q);
-    if (f > 0.0) return true;
-    const L = c.rho * (tb - ta) / 2.0;
-    const lip = 1.0 + (geom.dist(q, v) + L) / p;
-    if (f + lip * L <= 0.0) return false;
-    if (depth >= 24) return true;
-    return arcMeetsW(v, tri, p, c, ta, tm, depth + 1) or arcMeetsW(v, tri, p, c, tm, tb, depth + 1);
+/// Certificate that the reentrant patch of vertex vi is not trimmed: the
+/// cap `v + p w`, `w` in the cone of the three contact directions, stays
+/// in the tetrahedron of v and the three atom centres, so no admissible
+/// probe centre is nearer to it than v
+/// (`proofs/ZsurfProofs/Reentrant.lean`). With n the unit normal of the
+/// centres' plane pointing to v at height h, that is
+/// `p max_w <w, -n> <= h`.
+fn capInTetra(sk: *const Skeleton, vi: u32, tri: [3]Vec3) bool {
+    const vx = sk.vertices[vi];
+    const a0 = sk.centers[vx.balls[0]];
+    const nn = geom.cross(geom.sub(sk.centers[vx.balls[1]], a0), geom.sub(sk.centers[vx.balls[2]], a0));
+    const nl = geom.norm(nn);
+    if (nl == 0.0) return false;
+    var n = geom.scale(nn, 1.0 / nl);
+    var h = geom.dot(geom.sub(vx.pos, a0), n);
+    if (h < 0.0) {
+        n = geom.scale(n, -1.0);
+        h = -h;
+    }
+    const g = geom.scale(n, -1.0);
+    const max_cos = geom.dot(nearestConeDir(g, tri), g);
+    return sk.probe * max_cos <= h - sk.tol();
 }
 
 const Clip = struct {
@@ -770,17 +661,6 @@ fn clipLinear(g: [3]f64) Clip {
     return .{ .frac = rest, .bary = cr };
 }
 
-/// Whether q lies in W (see `vertexClean`), with an absolute margin on
-/// phi(q) = max_w (q - v).w - |q - v|^2 / (2p).
-fn inW(v: Vec3, tri: [3]Vec3, p: f64, q: Vec3, margin: f64) bool {
-    const d = geom.sub(q, v);
-    const D = geom.norm(d);
-    if (D == 0.0) return false;
-    const alpha = angDistToTriangle(geom.scale(d, 1.0 / D), tri);
-    return D * @cos(alpha) - D * D / (2.0 * p) > -margin;
-}
-
-/// The direction in the spherical triangle nearest to unit u.
 fn nearestConeDir(u: Vec3, t: [3]Vec3) Vec3 {
     if (angDistToTriangle(u, t) == 0.0) return u;
     var best = t[0];
@@ -899,4 +779,46 @@ test "torus certificate: p cos(psi) <= rho is the triangle of proofs/ZsurfProofs
             }
         }
     }
+}
+
+test "reentrant certificate: capInTetra keeps the cap in the tetrahedron of proofs/ZsurfProofs/Reentrant.lean" {
+    const allocator = std.testing.allocator;
+    var prng = std.Random.DefaultPrng.init(11);
+    const rnd = prng.random();
+    var n_clean: usize = 0;
+    var n_flag: usize = 0;
+    for (0..200) |_| {
+        const p = 0.5 + 1.5 * rnd.float(f64);
+        var centers: [3]Vec3 = undefined;
+        var radii: [3]f64 = undefined;
+        for (0..3) |k| {
+            radii[k] = 1.0 + rnd.float(f64);
+            for (0..3) |m| centers[k][m] = 4.0 * rnd.float(f64);
+        }
+        var sk = try skeleton.build(allocator, &centers, &radii, p);
+        defer sk.deinit(allocator);
+        for (sk.vertices, 0..) |vx, vi| {
+            var tri: [3]Vec3 = undefined;
+            for (vx.balls, 0..) |b, k| tri[k] = geom.normalize(geom.sub(sk.centers[b], vx.pos));
+            const clean = capInTetra(&sk, @intCast(vi), tri);
+            if (clean) n_clean += 1 else n_flag += 1;
+            // Barycentric weight of v for x = v + p w: x - v = sum l_k (a_k - v).
+            const E = [3]Vec3{ geom.sub(sk.centers[vx.balls[0]], vx.pos), geom.sub(sk.centers[vx.balls[1]], vx.pos), geom.sub(sk.centers[vx.balls[2]], vx.pos) };
+            const det = geom.dot(E[0], geom.cross(E[1], E[2]));
+            var min_gamma: f64 = std.math.inf(f64);
+            for (0..400) |_| {
+                var wts: [3]f64 = undefined;
+                for (&wts) |*x| x.* = rnd.float(f64);
+                const w = geom.normalize(geom.add(geom.add(geom.scale(tri[0], wts[0]), geom.scale(tri[1], wts[1])), geom.scale(tri[2], wts[2])));
+                const X = geom.scale(w, p);
+                const l0 = geom.dot(X, geom.cross(E[1], E[2])) / det;
+                const l1 = geom.dot(E[0], geom.cross(X, E[2])) / det;
+                const l2 = geom.dot(E[0], geom.cross(E[1], X)) / det;
+                try std.testing.expect(l0 > -1e-9 and l1 > -1e-9 and l2 > -1e-9);
+                min_gamma = @min(min_gamma, 1.0 - l0 - l1 - l2);
+            }
+            if (clean) try std.testing.expect(min_gamma > -1e-9);
+        }
+    }
+    try std.testing.expect(n_clean > 0 and n_flag > 0);
 }
