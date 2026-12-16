@@ -56,8 +56,8 @@ union of the solvent accessible balls `B(a_i, r_i + p)`.
    certificate fails:
    - **torus:** a toroidal wedge can only lose area where it crosses the
      axis of its circle (spindle, `ρ < p cos ψ` for some `ψ` of the wedge).
-     Directions with `p cos ψ ≤ ρ` keep `t* = p` (two-ball argument: `F` is
-     inside the free set of the two balls alone), so only the strip
+     Directions with `p cos ψ ≤ ρ` keep `t* = p` (proven in
+     `proofs/ZsurfProofs/Torus.lean`), so only the strip
      `|ψ| < acos(ρ / p)` is integrated;
    - **vertex:** with `W = ⋃ B(v + p w, p)` over the cone of directions,
      `y ∈ W ⇔ |y − v|² < 2 p ⟪w, y − v⟫` for some `w` of the cone. The patch
@@ -146,8 +146,12 @@ union of the solvent accessible balls `B(a_i, r_i + p)`.
   2. rays: `B(o + t w, t)` grows with `t`; `q ∈ B(o + t w, t)` iff
      `|q − o|² < 2 t ⟪w, q − o⟫` (the `W` test); the closed-form `t*` bound
      (done, `ZsurfProofs/Ray.lean`);
-  3. the torus certificate: a toroidal wedge loses no area where
-     `p cos ψ ≤ ρ`;
+  3. the torus certificate: a point `x` of the triangle `(a_i, a_j, c)`,
+     `c` on both SAS spheres, has no admissible probe centre nearer than `c`
+     (identity `α pow_i(y) + β pow_j(y) + γ |y − c|² = |y − x|² − |c − x|²`);
+     in the Zig parametrisation the triangle is `p cos ψ ≤ ρ` within the
+     wedge, checked by a unit test in `src/ses.zig` (done,
+     `ZsurfProofs/Torus.lean`);
   4. the probe position formula used in the Zig code (two radical planes and
      a sphere) gives exactly the points at distance `r_i + p` from three
      centres;

@@ -26,6 +26,9 @@ The solvent excluded surface is the boundary of `excluded a r p`.
 | `excluded_subset_sas` | `0 < p → x ∈ excluded a r p → ∃ i, dist x (a i) < r i + p` |
 | `ball_along_ray_mono` | `‖w‖ = 1 → s ≤ t → dist x (o + s • w) < s → dist x (o + t • w) < t` |
 | `mem_ball_along_ray_iff` | `‖w‖ = 1 → 0 ≤ t → (dist (o + t • w) q < t ↔ ‖q - o‖ ^ 2 < 2 * t * ⟪w, q - o⟫)` |
+| `dist_le_of_mem_triangle` | `x = α • a + β • b + γ • c` (convex), `dist c a ≤ dist y a`, `dist c b ≤ dist y b` `→ dist x c ≤ dist x y` |
+| `torus_point_nearest` | `c` on the SAS spheres of `i` and `j`, `x` in the triangle `(a i, a j, c)` `→ ∀ y ∈ free a r p, dist x c ≤ dist x y` |
+| `torus_point_excluded` | the same with `dist x c = p` `→ x ∈ excluded a r p` |
 | `tstar_le_of_mem` | `‖w‖ = 1 → 0 < ⟪w, q - o⟫ → ‖q - o‖ ^ 2 / (2 * ⟪w, q - o⟫) < t → dist (o + t • w) q < t` |
 
 The plan for the next theorems is in [`../DESIGN.md`](../DESIGN.md)

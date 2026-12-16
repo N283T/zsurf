@@ -17,6 +17,9 @@
   grid volume.
 - Lean: probe balls along a ray grow with depth, the membership test
   `|q − o|² < 2 t ⟪w, q − o⟫`, and the closed-form `t*` bound.
+- Lean: the torus certificate (a point of the triangle of the two atom
+  centres and the probe centre has that probe centre as a nearest
+  admissible one), with a Zig test tying it to `p cos ψ ≤ ρ`.
 - Project scaffold: Zig 0.17 build that imports `ztopo`, minimal CLI with
   `--help` and `--version`.
 - `proofs/`: Lean 4 project with the specification of the solvent excluded

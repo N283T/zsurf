@@ -857,3 +857,46 @@ test "two touching atoms: closed form torus" {
     try expectRel(caps + torus, res.area, 1e-7);
     try testing.expectEqual(@as(u32, 0), res.counts.trimmed_arcs);
 }
+
+test "torus certificate: p cos(psi) <= rho is the triangle of proofs/ZsurfProofs/Torus.lean" {
+    // For x = c + p dir(theta, psi) with psi between the contact angles, the
+    // barycentric weight of c in the triangle (a_i, a_j, c) is >= 0 exactly
+    // when p cos(psi) <= rho (and the weights of a_i, a_j are >= 0).
+    const allocator = std.testing.allocator;
+    var prng = std.Random.DefaultPrng.init(7);
+    const rnd = prng.random();
+    for (0..50) |_| {
+        const r0 = 1.0 + rnd.float(f64);
+        const r1 = 1.0 + rnd.float(f64);
+        const p = 0.5 + 1.5 * rnd.float(f64);
+        const d = 0.3 + (r0 + r1 + 2.0 * p - 0.3) * rnd.float(f64);
+        const centers = [_]Vec3{ .{ 0, 0, 0 }, .{ d, 0, 0 } };
+        const radii = [_]f64{ r0, r1 };
+        var sk = try skeleton.build(allocator, &centers, &radii, p);
+        defer sk.deinit(allocator);
+        for (sk.circles) |c| {
+            const tor = Torus.of(&sk, c);
+            const theta = 2.0 * pi * rnd.float(f64);
+            const o = c.point(theta);
+            const A = geom.sub(sk.centers[c.i], o);
+            const B = geom.sub(sk.centers[c.j], o);
+            for (0..20) |k| {
+                const psi = tor.lo + (tor.hi - tor.lo) * @as(f64, @floatFromInt(k)) / 19.0;
+                const X = geom.scale(tor.dir(theta, psi), p);
+                // Solve X = alpha A + beta B (X is in the plane of A and B).
+                const aa = geom.dot(A, A);
+                const ab = geom.dot(A, B);
+                const bb = geom.dot(B, B);
+                const det = aa * bb - ab * ab;
+                const alpha = (geom.dot(X, A) * bb - geom.dot(X, B) * ab) / det;
+                const beta = (geom.dot(X, B) * aa - geom.dot(X, A) * ab) / det;
+                const resid = geom.norm(geom.sub(X, geom.add(geom.scale(A, alpha), geom.scale(B, beta))));
+                try std.testing.expect(resid < 1e-9);
+                try std.testing.expect(alpha > -1e-9 and beta > -1e-9);
+                const gamma = 1.0 - alpha - beta;
+                const radial = c.rho - p * @cos(psi);
+                if (@abs(radial) > 1e-9) try std.testing.expectEqual(radial > 0.0, gamma > 0.0);
+            }
+        }
+    }
+}
