@@ -1,5 +1,6 @@
 import ZsurfProofs.Basic
 import ZsurfProofs.Ray
+import ZsurfProofs.Torus
 
 /-!
 # Axiom audit
@@ -29,3 +30,6 @@ open ZsurfProofs
 #audit ball_along_ray_mono
 #audit mem_ball_along_ray_iff
 #audit tstar_le_of_mem
+#audit dist_le_of_mem_triangle
+#audit torus_point_nearest
+#audit torus_point_excluded
