@@ -135,7 +135,7 @@ union of the solvent accessible balls `B(a_i, r_i + p)`.
   9185.29 / 4027.72 against the analytic 9185.39 / 4027.77, and 4HHB at
   `H = 0.15` gives 70214.5 / 26754.2 against 70206.6 / 26760.7.
 - **NanoShaper** (analytic SES, ray casting on a grid; built locally, see
-  `AGENTS.md`), same `.xyzr` input, p = 1.4. NanoShaper's mesh area rises
+  `docs/nanoshaper.md`), same `.xyzr` input, p = 1.4. NanoShaper's mesh area rises
   towards zsurf's as the grid is refined (Richardson extrapolation from
   scales 8 and 16 lands within 0.1 Å² of zsurf):
 
