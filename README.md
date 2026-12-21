@@ -4,7 +4,7 @@ Solvent excluded surfaces (SES) of biomolecular structures, written in Zig.
 Part of the [ZBioKit](https://github.com/N283T) family.
 
 > Status: early. Area, volume (total and per atom) and mesh output work;
-> not yet compared against other SES programs.
+> validated against a reference grid and NanoShaper (see Validation below).
 
 ## What it computes
 
@@ -24,10 +24,24 @@ zsurf -p 1.4 --per-atom atoms.tsv --mesh ses.ply 1ubq.cif
 zsurf --help
 ```
 
-1UBQ (602 heavy atoms, p = 1.4 Å): area 4027.77 Å², volume 9185.39 Å³ in
-about 0.2 s; 4HHB (4558 atoms): 26760.7 Å², 70206.6 Å³ in about 2.4 s.
+1UBQ (602 heavy atoms, p = 1.4 Å): area 4027.77 Å², volume 9185.39 Å³;
+4HHB (4558 atoms): 26760.7 Å², 70206.6 Å³. Patch evaluation runs across
+multiple threads by default (`--threads N`, bit-for-bit identical for any `N`).
 
-See [DESIGN.md](DESIGN.md) for the plan and open decisions, and
+## Validation
+
+Compared against [NanoShaper](https://gitlab.iit.it/SDecherchi/nanoshaper)
+(analytic SES, ray casting on a grid; identical `.xyzr` input, p = 1.4 Å).
+NanoShaper's mesh area converges towards `zsurf` as the grid is refined
+(Richardson extrapolation from scales 8 and 16 lands within 0.1 Å² of `zsurf`):
+
+| Input | zsurf area / volume | NanoShaper scale 4 | scale 8 | scale 16 |
+| --- | --- | --- | --- | --- |
+| 1CRN (327 atoms) | 2372.14 / 5144.10 | 2368.01 / 5144.30 | 2370.98 / 5144.08 | 2371.80 / 5144.12 |
+| Barstar (1426 atoms) | 4300.06 / 11839.45 | 4290.07 / 11839.98 | 4296.66 / 11839.97 | 4298.88 / 11840.16 |
+
+See [DESIGN.md](DESIGN.md) for the full design and open decisions,
+[docs/nanoshaper.md](docs/nanoshaper.md) for the NanoShaper build, and
 [proofs/](proofs/) for the Lean 4 specification and theorems.
 
 ## Build

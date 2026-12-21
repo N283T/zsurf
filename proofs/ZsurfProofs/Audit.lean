@@ -2,6 +2,7 @@ import ZsurfProofs.Basic
 import ZsurfProofs.Ray
 import ZsurfProofs.Torus
 import ZsurfProofs.Reentrant
+import ZsurfProofs.Probe
 
 /-!
 # Axiom audit
@@ -37,3 +38,10 @@ open ZsurfProofs
 #audit dist_le_of_mem_tetra
 #audit reentrant_point_nearest
 #audit reentrant_point_excluded
+#audit circle_point_dist_eq
+#audit circle_point_mem_ball_iff
+#audit circle_point_lt_ball_iff
+#audit circle_point_on_sphere_iff
+#audit probe_vertex_on_three_spheres
+#audit circle_disjoint_of_ge_one
+#audit circle_buried_of_le_neg_one

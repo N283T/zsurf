@@ -63,6 +63,9 @@ pub const Options = struct {
     /// singularity handling; for diagnostics only, wrong where probes
     /// overlap or tori are spindles).
     naive: bool = false,
+    /// Number of worker threads for the per-patch loop (1 = single-threaded,
+    /// 0 = auto CPU count). Output is bit-for-bit identical for any count.
+    threads: usize = 1,
 };
 
 pub const Counts = struct {
@@ -140,14 +143,112 @@ pub fn compute(allocator: Allocator, centers: []const Vec3, radii: []const f64, 
         shell += a_sas * (big * big * big - r * r * r) / (3.0 * big * big);
     }
 
-    var ctx: Ctx = .{ .allocator = allocator, .sk = &sk, .fld = &fld, .options = options, .res = &res, .exposed = sas.atom_area };
-    defer ctx.scratch.deinit(allocator);
-    defer ctx.scratch2.deinit(allocator);
-    defer ctx.local.deinit(allocator);
-    defer ctx.near.deinit(allocator);
+    const arc_outs = try allocator.alloc(ArcOut, sk.arcs.len);
+    defer allocator.free(arc_outs);
+    const vertex_outs = try allocator.alloc(VertexOut, sk.vertices.len);
+    defer allocator.free(vertex_outs);
 
-    for (sk.arcs) |arc| shell += try ctx.torus(arc);
-    for (sk.vertices, 0..) |_, vi| shell += try ctx.reentrant(@intCast(vi));
+    const total_patches = sk.arcs.len + sk.vertices.len;
+    const requested_threads: usize = if (options.threads == 0)
+        (if (total_patches >= 64) (std.Thread.getCpuCount() catch 1) else 1)
+    else
+        options.threads;
+    const n_workers: usize = @min(requested_threads, @max(@as(usize, 1), total_patches));
+
+    if (n_workers <= 1) {
+        var ctx: Ctx = .{ .allocator = allocator, .sk = &sk, .fld = &fld, .options = options };
+        defer ctx.deinit();
+        for (sk.arcs, arc_outs) |arc, *out| out.* = try ctx.torus(arc);
+        for (0..sk.vertices.len) |vi| vertex_outs[vi] = try ctx.reentrant(@intCast(vi));
+    } else {
+        var next_arc = std.atomic.Value(usize).init(0);
+        var next_vertex = std.atomic.Value(usize).init(0);
+        var failed = std.atomic.Value(bool).init(false);
+        const Shared = struct {
+            allocator: Allocator,
+            sk: *const Skeleton,
+            fld: *const Field,
+            options: Options,
+            arc_outs: []ArcOut,
+            vertex_outs: []VertexOut,
+            next_arc: *std.atomic.Value(usize),
+            next_vertex: *std.atomic.Value(usize),
+            failed: *std.atomic.Value(bool),
+
+            fn run(s: *const @This()) void {
+                var ctx: Ctx = .{ .allocator = s.allocator, .sk = s.sk, .fld = s.fld, .options = s.options };
+                defer ctx.deinit();
+                const chunk: usize = 16;
+                while (!s.failed.load(.acquire)) {
+                    const start = s.next_arc.fetchAdd(chunk, .monotonic);
+                    if (start >= s.sk.arcs.len) break;
+                    const end = @min(start + chunk, s.sk.arcs.len);
+                    for (start..end) |idx| {
+                        s.arc_outs[idx] = ctx.torus(s.sk.arcs[idx]) catch {
+                            s.failed.store(true, .release);
+                            return;
+                        };
+                    }
+                }
+                while (!s.failed.load(.acquire)) {
+                    const start = s.next_vertex.fetchAdd(chunk, .monotonic);
+                    if (start >= s.sk.vertices.len) break;
+                    const end = @min(start + chunk, s.sk.vertices.len);
+                    for (start..end) |vi| {
+                        s.vertex_outs[vi] = ctx.reentrant(@intCast(vi)) catch {
+                            s.failed.store(true, .release);
+                            return;
+                        };
+                    }
+                }
+            }
+        };
+        const shared: Shared = .{
+            .allocator = allocator,
+            .sk = &sk,
+            .fld = &fld,
+            .options = options,
+            .arc_outs = arc_outs,
+            .vertex_outs = vertex_outs,
+            .next_arc = &next_arc,
+            .next_vertex = &next_vertex,
+            .failed = &failed,
+        };
+        const spawned = try allocator.alloc(std.Thread, n_workers - 1);
+        defer allocator.free(spawned);
+        var n_spawned: usize = 0;
+        defer for (spawned[0..n_spawned]) |t| t.join();
+        for (spawned) |*slot| {
+            slot.* = std.Thread.spawn(.{}, Shared.run, .{&shared}) catch break;
+            n_spawned += 1;
+        }
+        shared.run();
+        for (spawned[0..n_spawned]) |t| t.join();
+        n_spawned = 0;
+        if (failed.load(.acquire)) return error.OutOfMemory;
+    }
+
+    // Reduce in exact sequential index order so results are bit-for-bit
+    // identical regardless of thread count.
+    for (sk.arcs, arc_outs) |arc, out| {
+        const c = sk.circles[arc.circle];
+        if (out.spindle) res.counts.spindle_arcs += 1;
+        if (out.trimmed) res.counts.trimmed_arcs += 1;
+        res.toroidal_area += out.area;
+        shell += out.vol;
+        if (options.per_atom) {
+            atom_area[c.i] += out.atom_i;
+            atom_area[c.j] += out.atom_j;
+        }
+    }
+    for (sk.vertices, vertex_outs) |vx, out| {
+        if (out.trimmed) res.counts.trimmed_vertices += 1;
+        res.reentrant_area += out.area;
+        shell += out.vol;
+        if (options.per_atom) {
+            for (vx.balls, out.atoms) |b, a| atom_area[b] += a;
+        }
+    }
 
     res.area = res.convex_area + res.toroidal_area + res.reentrant_area;
     res.volume = sas.volume - shell;
@@ -229,20 +330,40 @@ const quad2 = [3][3]f64{
     .{ 1.0 / 6.0, 1.0 / 6.0, 2.0 / 3.0 },
 };
 
+const ArcOut = struct {
+    vol: f64 = 0.0,
+    area: f64 = 0.0,
+    atom_i: f64 = 0.0,
+    atom_j: f64 = 0.0,
+    spindle: bool = false,
+    trimmed: bool = false,
+};
+
+const VertexOut = struct {
+    vol: f64 = 0.0,
+    area: f64 = 0.0,
+    atoms: [3]f64 = .{ 0.0, 0.0, 0.0 },
+    trimmed: bool = false,
+};
+
 const Ctx = struct {
     allocator: Allocator,
     sk: *const Skeleton,
     fld: *const Field,
     options: Options,
-    res: *Result,
-    /// Exposed SAS area per ball (0: buried).
-    exposed: []const f64,
     scratch: std.ArrayList(u32) = .empty,
     scratch2: std.ArrayList(u32) = .empty,
     /// Vertex positions near the patch being integrated.
     local: std.ArrayList(Vec3) = .empty,
     /// Features near the patch being integrated, for the field.
     near: Field.Local = .{},
+
+    fn deinit(self: *Ctx) void {
+        self.scratch.deinit(self.allocator);
+        self.scratch2.deinit(self.allocator);
+        self.local.deinit(self.allocator);
+        self.near.deinit(self.allocator);
+    }
 
     fn tol(self: *const Ctx) f64 {
         return 1e-9 * self.sk.scale;
@@ -298,14 +419,14 @@ const Ctx = struct {
         }
     }
 
-    fn nearestAtom(self: *const Ctx, x: Vec3, atoms: []const u32) u32 {
-        var best: u32 = atoms[0];
+    fn nearestSlot(self: *const Ctx, x: Vec3, atoms: []const u32) usize {
+        var best: usize = 0;
         var bd = std.math.inf(f64);
-        for (atoms) |k| {
+        for (atoms, 0..) |k, idx| {
             const dd = geom.dist(x, self.sk.centers[k]) - self.sk.radii[k];
             if (dd < bd) {
                 bd = dd;
-                best = k;
+                best = idx;
             }
         }
         return best;
@@ -313,54 +434,52 @@ const Ctx = struct {
 
     // ---------------------------------------------------------------- tori
 
-    fn torus(self: *Ctx, arc: Arc) Allocator.Error!f64 {
+    fn torus(self: *Ctx, arc: Arc) Allocator.Error!ArcOut {
         const sk = self.sk;
         const p = sk.probe;
         const c = sk.circles[arc.circle];
         const tor = Torus.of(sk, c);
         const dtheta = arc.t1 - arc.t0;
         const spindle = c.rho < p * tor.maxCos();
-        if (spindle) self.res.counts.spindle_arcs += 1;
+        var out: ArcOut = .{ .spindle = spindle };
 
         if (self.options.naive or (!spindle and !self.options.force_trim)) {
             const s_lo = @sin(tor.lo);
             const s_hi = @sin(tor.hi);
             const area = p * dtheta * (c.rho * (tor.hi - tor.lo) - p * (s_hi - s_lo));
-            self.res.toroidal_area += area;
+            out.area = area;
             if (self.options.per_atom) {
                 // Split at the angle where the surface is equally far from
                 // both atom surfaces (independent of theta).
                 const ps = self.splitPsi(tor);
                 const a_i = p * dtheta * (c.rho * @abs(ps - tor.psi_i) - p * @abs(@sin(ps) - @sin(tor.psi_i)));
                 const a_j = area - a_i;
-                self.res.atom_area[c.i] += a_i;
-                self.res.atom_area[c.j] += a_j;
+                out.atom_i = a_i;
+                out.atom_j = a_j;
             }
-            return dtheta * (c.rho * p * p / 2.0 * (tor.hi - tor.lo) - p * p * p / 3.0 * (s_hi - s_lo));
+            out.vol = dtheta * (c.rho * p * p / 2.0 * (tor.hi - tor.lo) - p * p * p / 3.0 * (s_hi - s_lo));
+            return out;
         }
 
-        self.res.counts.trimmed_arcs += 1;
+        out.trimmed = true;
         try self.gatherLocal(c.o, c.rho + 2.0 * p);
         try self.fld.gather(self.allocator, c.o, c.rho + 2.0 * p, 2.0 * p, &self.near);
 
         // Directions with p cos(psi) <= rho never cross the axis, and there
         // nothing of F is nearer than the circle (two-ball argument), so
         // t* = p in closed form. Only |psi| < psi_s can be trimmed.
-        var vol: f64 = 0.0;
-        var area: f64 = 0.0;
         const psi_s = if (c.rho >= p) 0.0 else std.math.acos(c.rho / p);
         const cut_lo = std.math.clamp(-psi_s, tor.lo, tor.hi);
         const cut_hi = std.math.clamp(psi_s, tor.lo, tor.hi);
         for ([2][2]f64{ .{ tor.lo, cut_lo }, .{ cut_hi, tor.hi } }) |r| {
             if (!(r[1] > r[0])) continue;
             const a_r = p * dtheta * (c.rho * (r[1] - r[0]) - p * (@sin(r[1]) - @sin(r[0])));
-            area += a_r;
-            vol += dtheta * (c.rho * p * p / 2.0 * (r[1] - r[0]) - p * p * p / 3.0 * (@sin(r[1]) - @sin(r[0])));
+            out.area += a_r;
+            out.vol += dtheta * (c.rho * p * p / 2.0 * (r[1] - r[0]) - p * p * p / 3.0 * (@sin(r[1]) - @sin(r[0])));
             if (self.options.per_atom) {
                 // Assign by the nearer contact (psi_i or psi_j end).
                 const mid = 0.5 * (r[0] + r[1]);
-                const k = if (@abs(mid - tor.psi_i) < @abs(mid - tor.psi_j)) c.i else c.j;
-                self.res.atom_area[k] += a_r;
+                if (@abs(mid - tor.psi_i) < @abs(mid - tor.psi_j)) out.atom_i += a_r else out.atom_j += a_r;
             }
         }
         if (cut_hi > cut_lo) {
@@ -379,7 +498,7 @@ const Ctx = struct {
                     vals[ia * (np + 1) + ib] = self.torusT(tor, thv.at(arc.t0, dtheta, ia, nt), thv.at(cut_lo, cut_hi - cut_lo, ib, np));
                 }
             }
-            var acc: Acc = .{};
+            var acc: TorusAcc = .{};
             for (0..nt) |ia| {
                 for (0..np) |ib| {
                     const P = struct { th: f64, ps: f64, t: f64 };
@@ -391,14 +510,16 @@ const Ctx = struct {
                     self.torusTri(tor, .{ .{ q00.th, q00.ps, q00.t }, .{ q11.th, q11.ps, q11.t }, .{ q01.th, q01.ps, q01.t } }, 0, &acc);
                 }
             }
-            area += acc.area;
-            vol += acc.vol;
+            out.area += acc.area;
+            out.vol += acc.vol;
+            out.atom_i += acc.atom_i;
+            out.atom_j += acc.atom_j;
         }
-        self.res.toroidal_area += area;
-        return vol;
+        return out;
     }
 
-    const Acc = struct { area: f64 = 0, vol: f64 = 0 };
+    const TorusAcc = struct { area: f64 = 0, vol: f64 = 0, atom_i: f64 = 0, atom_j: f64 = 0 };
+    const ReentrantAcc = struct { area: f64 = 0, vol: f64 = 0, atoms: [3]f64 = .{ 0, 0, 0 } };
 
     fn onArc(self: *const Ctx, c: Circle, theta: f64) bool {
         for (self.sk.arcs[c.arc_start .. c.arc_start + c.arc_len]) |a| {
@@ -417,7 +538,7 @@ const Ctx = struct {
     /// kept area is the part where the linear interpolation of t_u - p is
     /// non-negative, weighted by the area element at its centroid, and the
     /// volume is the vertex average of the shell integral.
-    fn torusTri(self: *Ctx, tor: Torus, q: [3][3]f64, depth: u8, acc: *Acc) void {
+    fn torusTri(self: *Ctx, tor: Torus, q: [3][3]f64, depth: u8, acc: *TorusAcc) void {
         const p = self.sk.probe;
         const rho = tor.c.rho;
         var n_pos: u32 = 0;
@@ -454,7 +575,7 @@ const Ctx = struct {
         acc.area += da;
         if (self.options.per_atom) {
             const x = geom.axpy(tor.c.point(th), p, tor.dir(th, ps));
-            self.res.atom_area[self.nearestAtom(x, &.{ tor.c.i, tor.c.j })] += da;
+            if (self.nearestSlot(x, &.{ tor.c.i, tor.c.j }) == 0) acc.atom_i += da else acc.atom_j += da;
         }
     }
 
@@ -482,20 +603,20 @@ const Ctx = struct {
 
     // ------------------------------------------------------------ reentrant
 
-    fn reentrant(self: *Ctx, vi: u32) Allocator.Error!f64 {
+    fn reentrant(self: *Ctx, vi: u32) Allocator.Error!VertexOut {
         const sk = self.sk;
         const p = sk.probe;
         const vx = sk.vertices[vi];
         var tri: [3]Vec3 = undefined;
         for (vx.balls, 0..) |b, k| tri[k] = geom.normalize(geom.sub(sk.centers[b], vx.pos));
         const clean = self.options.naive or (!self.options.force_trim and capInTetra(sk, vi, tri));
-        if (!clean) self.res.counts.trimmed_vertices += 1;
+        var out: VertexOut = .{ .trimmed = !clean };
         const omega = geom.solidAngle(tri[0], tri[1], tri[2]);
         if (clean) {
-            const area = omega * p * p;
-            self.res.reentrant_area += area;
-            if (self.options.per_atom) self.splitReentrant(vx.pos, tri, vx.balls, 3);
-            return omega * p * p * p / 3.0;
+            out.area = omega * p * p;
+            if (self.options.per_atom) self.splitReentrant(vx.pos, tri, vx.balls, 3, &out.atoms);
+            out.vol = omega * p * p * p / 3.0;
+            return out;
         }
         // A grid of directions with about `cell` spacing on the probe
         // sphere, values shared between triangles; triangles that the
@@ -525,7 +646,7 @@ const Ctx = struct {
                 tval[rows[i] + j] = self.tStar(vx.pos, d, null, 2.0 * p);
             }
         }
-        var acc: Acc = .{};
+        var acc: ReentrantAcc = .{};
         for (0..n) |i| {
             for (0..n - i) |j| {
                 const A = rows[i] + j;
@@ -538,13 +659,15 @@ const Ctx = struct {
                 }
             }
         }
-        self.res.reentrant_area += acc.area;
-        return acc.vol;
+        out.area = acc.area;
+        out.vol = acc.vol;
+        out.atoms = acc.atoms;
+        return out;
     }
 
     /// A spherical triangle of directions at v with known t_u values;
     /// refined where t_u - p changes sign.
-    fn sphTriV(self: *Ctx, v: Vec3, t: [3]Vec3, tv: [3]f64, balls: [3]u32, depth: u8, acc: *Acc) void {
+    fn sphTriV(self: *Ctx, v: Vec3, t: [3]Vec3, tv: [3]f64, balls: [3]u32, depth: u8, acc: *ReentrantAcc) void {
         const p = self.sk.probe;
         var n_pos: u32 = 0;
         for (tv) |x| n_pos += @intFromBool(x >= p);
@@ -575,27 +698,27 @@ const Ctx = struct {
         acc.area += da;
         if (self.options.per_atom) {
             const dir = geom.normalize(geom.add(geom.add(geom.scale(t[0], clip.bary[0]), geom.scale(t[1], clip.bary[1])), geom.scale(t[2], clip.bary[2])));
-            self.res.atom_area[self.nearestAtom(geom.axpy(v, p, dir), &balls)] += da;
+            acc.atoms[self.nearestSlot(geom.axpy(v, p, dir), &balls)] += da;
         }
     }
 
     /// Per-atom split of an untrimmed reentrant patch: subdivide the
     /// spherical triangle `depth_left` times and give each piece to the atom
     /// whose surface is nearest its centre.
-    fn splitReentrant(self: *Ctx, v: Vec3, t: [3]Vec3, balls: [3]u32, depth_left: u8) void {
+    fn splitReentrant(self: *Ctx, v: Vec3, t: [3]Vec3, balls: [3]u32, depth_left: u8, atoms: *[3]f64) void {
         if (depth_left > 0) {
             const m01 = geom.normalize(geom.add(t[0], t[1]));
             const m12 = geom.normalize(geom.add(t[1], t[2]));
             const m20 = geom.normalize(geom.add(t[2], t[0]));
-            self.splitReentrant(v, .{ t[0], m01, m20 }, balls, depth_left - 1);
-            self.splitReentrant(v, .{ m01, t[1], m12 }, balls, depth_left - 1);
-            self.splitReentrant(v, .{ m20, m12, t[2] }, balls, depth_left - 1);
-            self.splitReentrant(v, .{ m01, m12, m20 }, balls, depth_left - 1);
+            self.splitReentrant(v, .{ t[0], m01, m20 }, balls, depth_left - 1, atoms);
+            self.splitReentrant(v, .{ m01, t[1], m12 }, balls, depth_left - 1, atoms);
+            self.splitReentrant(v, .{ m20, m12, t[2] }, balls, depth_left - 1, atoms);
+            self.splitReentrant(v, .{ m01, m12, m20 }, balls, depth_left - 1, atoms);
             return;
         }
         const p = self.sk.probe;
         const cen = geom.normalize(geom.add(geom.add(t[0], t[1]), t[2]));
-        self.res.atom_area[self.nearestAtom(geom.axpy(v, p, cen), &balls)] += geom.solidAngle(t[0], t[1], t[2]) * p * p;
+        atoms[self.nearestSlot(geom.axpy(v, p, cen), &balls)] += geom.solidAngle(t[0], t[1], t[2]) * p * p;
     }
 };
 
@@ -821,4 +944,31 @@ test "reentrant certificate: capInTetra keeps the cap in the tetrahedron of proo
         }
     }
     try std.testing.expect(n_clean > 0 and n_flag > 0);
+}
+
+test "multithreaded patch evaluation is bit-for-bit identical to single-threaded" {
+    const allocator = std.testing.allocator;
+    var prng = std.Random.DefaultPrng.init(19);
+    const rnd = prng.random();
+    var centers: [24]Vec3 = undefined;
+    var radii: [24]f64 = undefined;
+    for (0..centers.len) |i| {
+        radii[i] = 1.2 + 0.8 * rnd.float(f64);
+        centers[i] = .{ 6.0 * rnd.float(f64), 6.0 * rnd.float(f64), 6.0 * rnd.float(f64) };
+    }
+    for ([_]bool{ false, true }) |force_trim| {
+        var r1 = try compute(allocator, &centers, &radii, 1.4, .{ .force_trim = force_trim, .threads = 1 });
+        defer r1.deinit(allocator);
+        var r4 = try compute(allocator, &centers, &radii, 1.4, .{ .force_trim = force_trim, .threads = 4 });
+        defer r4.deinit(allocator);
+
+        try testing.expectEqual(@as(u64, @bitCast(r1.area)), @as(u64, @bitCast(r4.area)));
+        try testing.expectEqual(@as(u64, @bitCast(r1.volume)), @as(u64, @bitCast(r4.volume)));
+        try testing.expectEqual(@as(u64, @bitCast(r1.toroidal_area)), @as(u64, @bitCast(r4.toroidal_area)));
+        try testing.expectEqual(@as(u64, @bitCast(r1.reentrant_area)), @as(u64, @bitCast(r4.reentrant_area)));
+        try testing.expectEqual(r1.counts, r4.counts);
+        for (r1.atom_area, r4.atom_area) |a, b| {
+            try testing.expectEqual(@as(u64, @bitCast(a)), @as(u64, @bitCast(b)));
+        }
+    }
 }
