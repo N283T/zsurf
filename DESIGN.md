@@ -84,9 +84,13 @@ union of the solvent accessible balls `B(a_i, r_i + p)`.
    patch is not trimmed.
 7. **Mesh** (`src/mesh.zig`). Marching tetrahedra (Kuhn split of each grid
    cube) over the exact field `dist(x, F) − p`, with the vertices placed on
-   the surface by root finding along the grid edge. The mesh is closed and
-   consistently oriented; its vertices are on the SES to about 1e-7 Å,
-   whatever the step, and only the faceting depends on `--mesh-step`.
+   the surface by root finding along the grid edge. Grid evaluation and edge
+   root-finding are parallelized deterministically (`BuildOptions.threads` /
+   `--threads`, bit-identical output across thread counts). The mesh is closed
+   and consistently oriented; its vertices are on the SES to about 1e-7 Å,
+   whatever the step, and only the faceting depends on `--mesh-step`. Output
+   supports ASCII PLY (`.ply`), Wavefront OBJ (`.obj`), and glTF 2.0 Binary
+   (`.glb`) with smooth outward normals.
 
 ## Decisions
 
@@ -109,7 +113,8 @@ union of the solvent accessible balls `B(a_i, r_i + p)`.
   carry into patch classification (probes exactly `2p` apart, tangent SAS
   spheres, four atoms on one probe sphere).
 - Mesh: a patch-wise tessellation with exact patch boundaries instead of
-  marching tetrahedra, and glTF output.
+  marching tetrahedra (glTF 2.0 Binary `.glb` export and deterministic
+  multithreading are now implemented in `src/mesh.zig`).
 - Whether area and volume belong in ztopo's `measure` beside the SAS
   measures, with zsurf keeping only patches and the mesh.
 - Multithreading the per-patch loop is now implemented (`Options.threads` /
@@ -169,8 +174,11 @@ union of the solvent accessible balls `B(a_i, r_i + p)`.
      centres (done, `ZsurfProofs/Probe.lean`);
   6. patch classification: every point of the SES lies on a convex,
      toroidal or reentrant patch as constructed in step 3 of the pipeline;
-  7. closed-form patch areas used in the code (Gauss–Bonnet for spherical
-     polygons, the torus patch area);
+  7. closed-form patch areas and shell-volume integrals used in `src/ses.zig`
+     (convex radial shell, untrimmed toroidal area and shell volume, spindle
+     piecewise radial shell `torusShell`, and reentrant cone shell — done,
+     `ZsurfProofs/Area.lean`; spherical polygon Gauss–Bonnet remains for future
+     work);
   8. each pruning or acceleration (for example a cell list for probe–probe
      overlaps) returns what the brute-force scan returns, floating point
      included, in the style of `zproof` and `zpocket/proofs`.
