@@ -24,6 +24,7 @@ const usage_text =
     \\      --no-hetatm      Drop HETATM records
     \\      --water          Keep water
     \\      --cell H         Quadrature cell on trimmed patches (default 0.2)
+    \\  -t, --threads N      Worker threads for patch evaluation (default 0 = auto)
     \\      --force-trim     Integrate every patch numerically (check mode)
     \\      --naive          Skip trimming: overlapping-patch sum (comparison)
     \\      --reference-grid H  Print a grid volume and area of the SES to stderr
@@ -39,6 +40,7 @@ const Config = struct {
     mesh_step: f64 = 0.3,
     input: ztopo.input.Options = .{},
     cell: f64 = 0.2,
+    threads: usize = 0,
     force_trim: bool = false,
     naive: bool = false,
     reference_grid: ?f64 = null,
@@ -93,6 +95,9 @@ fn parseArgs(args: []const []const u8) Config {
             c.input.include_water = true;
         } else if (std.mem.eql(u8, a, "--cell")) {
             c.cell = S.float(args, &i, a);
+        } else if (std.mem.eql(u8, a, "-t") or std.mem.eql(u8, a, "--threads")) {
+            const v = S.value(args, &i, a);
+            c.threads = std.fmt.parseInt(usize, v, 10) catch fail("--threads: not a non-negative integer: {s}", .{v});
         } else if (std.mem.eql(u8, a, "--force-trim")) {
             c.force_trim = true;
         } else if (std.mem.eql(u8, a, "--naive")) {
@@ -210,6 +215,7 @@ pub fn main(init: std.process.Init) !void {
         .per_atom = cfg.per_atom != null,
         .force_trim = cfg.force_trim,
         .naive = cfg.naive,
+        .threads = cfg.threads,
     }) catch |err| fail("{s}: {s}", .{ path, @errorName(err) });
     defer res.deinit(gpa);
     const t1 = std.Io.Clock.awake.now(io);

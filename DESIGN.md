@@ -112,7 +112,8 @@ union of the solvent accessible balls `B(a_i, r_i + p)`.
   marching tetrahedra, and glTF output.
 - Whether area and volume belong in ztopo's `measure` beside the SAS
   measures, with zsurf keeping only patches and the mesh.
-- Multithreading the per-patch loop.
+- Multithreading the per-patch loop is now implemented (`Options.threads` /
+  `--threads`, deterministic sequential reduction over per-patch results).
 
 ## Validation
 
@@ -162,9 +163,10 @@ union of the solvent accessible balls `B(a_i, r_i + p)`.
   4. the reentrant certificate: the same with the tetrahedron of three atom
      centres and the probe centre (done, `ZsurfProofs/Reentrant.lean`);
      `capInTetra` is checked against the tetrahedron by a unit test;
-  5. the probe position formula used in the Zig code (two radical planes and
-     a sphere) gives exactly the points at distance `r_i + p` from three
-     centres;
+  5. the probe position formula used in the Zig code (two-sphere circle
+     intersection, angular coverage intervals, and triple-sphere vertex
+     endpoints) gives exactly the points at distance `r_i + p` from three
+     centres (done, `ZsurfProofs/Probe.lean`);
   6. patch classification: every point of the SES lies on a convex,
      toroidal or reentrant patch as constructed in step 3 of the pipeline;
   7. closed-form patch areas used in the code (Gauss–Bonnet for spherical

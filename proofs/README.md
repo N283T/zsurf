@@ -33,6 +33,10 @@ The solvent excluded surface is the boundary of `excluded a r p`.
 | `reentrant_point_nearest` | `v` on the SAS spheres of `i`, `j`, `k`, `x` in the tetrahedron `(a i, a j, a k, v)` `→ ∀ y ∈ free a r p, dist x v ≤ dist x y` |
 | `reentrant_point_excluded` | the same with `dist x v = p` `→ x ∈ excluded a r p` |
 | `tstar_le_of_mem` | `‖w‖ = 1 → 0 < ⟪w, q - o⟫ → ‖q - o‖ ^ 2 / (2 * ⟪w, q - o⟫) < t → dist (o + t • w) q < t` |
+| `circle_point_dist_eq` | every point `o + (ρ cos θ) • u + (ρ sin θ) • v` on the constructed SAS circle lies at exact distance `R_i` from `a_i` and `R_j` from `a_j` |
+| `circle_point_mem_ball_iff` / `circle_point_lt_ball_iff` / `circle_point_on_sphere_iff` | exact equivalence between `dist (q θ) a_k` vs `R_k` and `⟪a_k - o, u⟫ cos θ + ⟪a_k - o, v⟫ sin θ` vs `s = (‖a_k - o‖² + ρ² - R_k²) / (2 ρ)` |
+| `probe_vertex_on_three_spheres` | at `θ = φ ± arccos (s / m)`, `circlePoint o u v ρ θ` lies at exact distance `R_i`, `R_j`, `R_k` from all three centres |
+| `circle_disjoint_of_ge_one` / `circle_buried_of_le_neg_one` | `s ≥ m → ∀ θ, R_k ≤ dist (q θ) a_k` and `s ≤ -m → ∀ θ, dist (q θ) a_k ≤ R_k` |
 
 The plan for the next theorems is in [`../DESIGN.md`](../DESIGN.md)
 (Validation).
