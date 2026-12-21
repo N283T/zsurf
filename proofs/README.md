@@ -37,6 +37,11 @@ The solvent excluded surface is the boundary of `excluded a r p`.
 | `circle_point_mem_ball_iff` / `circle_point_lt_ball_iff` / `circle_point_on_sphere_iff` | exact equivalence between `dist (q θ) a_k` vs `R_k` and `⟪a_k - o, u⟫ cos θ + ⟪a_k - o, v⟫ sin θ` vs `s = (‖a_k - o‖² + ρ² - R_k²) / (2 ρ)` |
 | `probe_vertex_on_three_spheres` | at `θ = φ ± arccos (s / m)`, `circlePoint o u v ρ θ` lies at exact distance `R_i`, `R_j`, `R_k` from all three centres |
 | `circle_disjoint_of_ge_one` / `circle_buried_of_le_neg_one` | `s ≥ m → ∀ θ, R_k ≤ dist (q θ) a_k` and `s ≤ -m → ∀ θ, dist (q θ) a_k ≤ R_k` |
+| `convex_shell_integral` | `∫ s in r..R, A_sas * (s / R)² = A_sas * (R³ - r³) / (3 R²)` |
+| `torus_area_integral` | `∫ ψ in lo..hi, p * (ρ - p cos ψ) = p * (ρ * (hi - lo) - p * (sin hi - sin lo))` |
+| `torus_shell_radial_integral` / `torus_shell_spindle_integral` | `∫₀ᵗ s (ρ - k s) ds = F(t)` and for `0 < k`, `0 ≤ ρ`, `ρ / k ≤ t`, `∫₀ᵗ s \|ρ - s k\| ds = 2 F(ρ / k) - F(t)` (`torusShell`) |
+| `torus_volume_integral` | `∫ ψ in lo..hi, (ρ p² / 2 - cos ψ · p³ / 3) = ρ p² / 2 · (hi - lo) - p³ / 3 · (sin hi - sin lo)` |
+| `reentrant_shell_integral` | `∫ s in 0..p, ω s² = ω p³ / 3` |
 
 The plan for the next theorems is in [`../DESIGN.md`](../DESIGN.md)
 (Validation).

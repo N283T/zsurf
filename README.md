@@ -16,17 +16,18 @@ Part of the [ZBioKit](https://github.com/N283T) family.
   the exact distance field.
 - Per-atom SES area (`--per-atom FILE`, TSV).
 - A closed triangle mesh with vertices on the exact surface (`--mesh FILE`,
-  `.ply` or `.obj`).
+  `.ply`, `.obj`, or glTF 2.0 binary `.glb` with smooth outward normals).
 
 ```bash
 zsurf 1ubq.cif                       # TSV row: areas, volumes, counts, time
-zsurf -p 1.4 --per-atom atoms.tsv --mesh ses.ply 1ubq.cif
+zsurf -p 1.4 --per-atom atoms.tsv --mesh ses.glb 1ubq.cif
 zsurf --help
 ```
 
 1UBQ (602 heavy atoms, p = 1.4 Å): area 4027.77 Å², volume 9185.39 Å³;
-4HHB (4558 atoms): 26760.7 Å², 70206.6 Å³. Patch evaluation runs across
-multiple threads by default (`--threads N`, bit-for-bit identical for any `N`).
+4HHB (4558 atoms): 26760.7 Å², 70206.6 Å³. Input can be PDB, mmCIF, BinaryCIF
+(`.bcif[.gz]`), or `.xyzr`. Patch and mesh evaluation run across multiple
+threads by default (`--threads N`, bit-for-bit identical for any `N`).
 
 ## Validation
 

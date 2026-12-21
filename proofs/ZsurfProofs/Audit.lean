@@ -3,6 +3,7 @@ import ZsurfProofs.Ray
 import ZsurfProofs.Torus
 import ZsurfProofs.Reentrant
 import ZsurfProofs.Probe
+import ZsurfProofs.Area
 
 /-!
 # Axiom audit
@@ -45,3 +46,9 @@ open ZsurfProofs
 #audit probe_vertex_on_three_spheres
 #audit circle_disjoint_of_ge_one
 #audit circle_buried_of_le_neg_one
+#audit convex_shell_integral
+#audit torus_area_integral
+#audit torus_shell_radial_integral
+#audit torus_shell_spindle_integral
+#audit torus_volume_integral
+#audit reentrant_shell_integral

@@ -7,7 +7,7 @@ const usage_text =
     \\zsurf {s} — solvent excluded surfaces of biomolecular structures
     \\
     \\USAGE:
-    \\  zsurf [OPTIONS] <structure.pdb|structure.cif[.gz]|atoms.xyzr>
+    \\  zsurf [OPTIONS] <structure.pdb|structure.cif|structure.bcif[.gz]|atoms.xyzr>
     \\
     \\Writes a one-line TSV summary (header + values) to stdout: SES area
     \\(Angstrom^2) and enclosed volume (Angstrom^3), the SAS area and volume,
@@ -17,14 +17,14 @@ const usage_text =
     \\OPTIONS:
     \\  -p, --probe R        Probe radius in Angstrom (default 1.4)
     \\      --per-atom FILE  Write per-atom SES areas as TSV
-    \\      --mesh FILE      Write a triangle mesh of the SES (.ply or .obj)
+    \\      --mesh FILE      Write a triangle mesh of the SES (.ply, .obj, or .glb)
     \\      --mesh-step H    Mesh resolution in Angstrom (default 0.3)
     \\      --model N        Model to read (default 1)
     \\      --hydrogens      Keep hydrogen atoms
     \\      --no-hetatm      Drop HETATM records
     \\      --water          Keep water
     \\      --cell H         Quadrature cell on trimmed patches (default 0.2)
-    \\  -t, --threads N      Worker threads for patch evaluation (default 0 = auto)
+    \\  -t, --threads N      Worker threads for patch and mesh evaluation (default 0 = auto)
     \\      --force-trim     Integrate every patch numerically (check mode)
     \\      --naive          Skip trimming: overlapping-patch sum (comparison)
     \\      --reference-grid H  Print a grid volume and area of the SES to stderr
@@ -263,13 +263,13 @@ pub fn main(init: std.process.Init) !void {
         defer sk.deinit(gpa);
         var fld = try zsurf.field.Field.init(gpa, &sk);
         defer fld.deinit(gpa);
-        var m = try zsurf.mesh.build(gpa, &fld, cfg.probe, cfg.mesh_step);
+        var m = try zsurf.mesh.buildWithOptions(gpa, &fld, cfg.probe, cfg.mesh_step, .{ .threads = cfg.threads });
         defer m.deinit(gpa);
         const file = std.Io.Dir.cwd().createFile(io, mesh_path, .{}) catch |err| fail("{s}: {s}", .{ mesh_path, @errorName(err) });
         defer file.close(io);
         var fbuf: [64 * 1024]u8 = undefined;
         var fw = file.writerStreaming(io, &fbuf);
-        try m.write(&fw.interface, zsurf.mesh.formatOf(mesh_path));
+        try m.write(gpa, &fw.interface, zsurf.mesh.formatOf(mesh_path));
         try fw.interface.flush();
         std.debug.print("mesh: {d} vertices, {d} triangles, area {d:.4}, volume {d:.4}\n", .{ m.vertices.len, m.triangles.len, m.area(), m.volume() });
     }
