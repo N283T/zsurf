@@ -1,5 +1,7 @@
 # zsurf
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25595794.svg)](https://doi.org/10.5281/zenodo.25595794)
+
 Solvent excluded surfaces (SES) of biomolecular structures, written in Zig.
 Part of the [ZBioKit](https://github.com/N283T) family.
 
