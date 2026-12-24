@@ -4,9 +4,10 @@
     .fingerprint = 0xe72875a363ff19b2,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
-        // Path dependency while ztopo is private and untagged; switch to a
-        // tagged git URL once it is published.
-        .ztopo = .{ .path = "../ztopo" },
+        .ztopo = .{
+            .url = "git+https://github.com/N283T/ztopo.git#db8d6a012701d8797457bf9f0f6b0aa76ba9bef9",
+            .hash = "ztopo-0.0.1-EwmWgZa8DAAiLzyD94L13XWsUrzSStFrJRxtqRhHb9mE",
+        },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "README.md", "CHANGELOG.md", "DESIGN.md", "LICENSE" },
 }
