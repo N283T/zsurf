@@ -1,6 +1,6 @@
 .{
     .name = .zsurf,
-    .version = "0.0.1",
+    .version = "0.1.0",
     .fingerprint = 0xe72875a363ff19b2,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
