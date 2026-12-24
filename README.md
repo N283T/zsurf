@@ -49,8 +49,7 @@ See [DESIGN.md](DESIGN.md) for the full design and open decisions,
 
 ## Build
 
-Requires Zig 0.17 and a checkout of `ztopo` next to this repository
-(`../ztopo`).
+Requires Zig 0.17 (`build.zig.zon` fetches the pinned public [`ztopo`](https://github.com/N283T/ztopo) dependency automatically).
 
 ```bash
 zig build              # build zig-out/bin/zsurf
