@@ -5,8 +5,8 @@
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .ztopo = .{
-            .url = "git+https://github.com/N283T/ztopo.git#db8d6a012701d8797457bf9f0f6b0aa76ba9bef9",
-            .hash = "ztopo-0.0.1-EwmWgZa8DAAiLzyD94L13XWsUrzSStFrJRxtqRhHb9mE",
+            .url = "git+https://github.com/N283T/ztopo.git#96c64fcd64bede1ecf3af09aa2458d6573fbf61c",
+            .hash = "ztopo-0.0.1-EwmWgUR-DgD3bKpuhk3Spr9eUUnTWbPu6OBp_QtsyzWe",
         },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "README.md", "CHANGELOG.md", "DESIGN.md", "LICENSE" },
